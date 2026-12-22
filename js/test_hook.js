@@ -22,12 +22,13 @@
       return;
     }
     try {
-      // 0. 縣市：縮小到全臺，點臺北市（有資料）→ 載入並移到該縣市
+      // 0. 全臺檢視直接點臺北市（有資料）→ 載入資料、放大到該點並產生結果
       map.setView([23.7, 121], 8, { animate: false }); await raf();
       var before = Object.keys(A.packs).length;
       map.fire('click', { latlng: L.latLng(25.06, 121.55), containerPoint: L.point(10, 10) });
-      ok('切縣市：點臺北市後載入資料包', await until(function () { return A.packs['63000']; }), 'packs=' + Object.keys(A.packs).join(','));
-      ok('切縣市：地圖飛到縣市（縮放 >= 11）', await until(function () { return map.getZoom() >= 11; }), 'zoom=' + map.getZoom());
+      ok('全臺檢視點地圖：載入該縣市資料包', await until(function () { return A.packs['63000']; }), 'packs=' + Object.keys(A.packs).join(','));
+      ok('全臺檢視點地圖：放大到該點（縮放 >= 16）並設定查詢位置', await until(function () { return map.getZoom() >= 16 && A.pinNow(); }) && Math.abs(A.pinNow().lat - 25.06) < 1e-6 && Math.abs(A.pinNow().lng - 121.55) < 1e-6, 'zoom=' + map.getZoom());
+      ok('全臺檢視點地圖：直接顯示結果面板', await until(function () { return vis('stResult') && !vis('stEmpty') && /設施|容量|人口/.test(T('statusTag')); }), T('statusTag'));
       // 1. 點選
       await A.setPin(L.latLng(25.0478, 121.5170), { fly: true, instant: true });
       await raf();
@@ -200,8 +201,8 @@
       else ok('找不到路線時顯示說明並退為直線', !rs.found && /找不到沿道路到達這處設施的路線/.test(T('rbMsg')) && A.route.state().nDotted === 0, T('rbMsg'));
       A.clear(); await raf();
       A.handleFacility(its[kk].k, its[kk].i); await raf();
-      ok('未指定位置時點設施：顯示資訊小卡、不設定起點', A.pinNow() === null && !!document.querySelector('.fac-card') && /從我的位置規劃路線/.test(document.querySelector('.fac-card').textContent) && !$('stEmpty').hidden, '');
-      map.closePopup();
+      var fLat = its[kk].k.lat[its[kk].i] / 1e5, fLon = its[kk].k.lon[its[kk].i] / 1e5;
+      ok('未指定位置時點設施：以該設施為查詢位置並顯示結果', await until(function () { var q = A.pinNow(); return q && Math.abs(q.lat - fLat) < 1e-6 && Math.abs(q.lng - fLon) < 1e-6 && vis('stResult') && !vis('stEmpty'); }, 3000), T('statusTag') + '｜' + T('rN'));
       // 7e2. 目的地標籤錨定在目的地設施上
       function tipDist() { var t = A.destTip(); if (!t || !t.el) return 1e9; var mr = map.getContainer().getBoundingClientRect(), r = t.el.getBoundingClientRect(), x = t.pt.x + mr.left, y = t.pt.y + mr.top; return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); }
       await setMode('road'); rad.value = 200; rad.dispatchEvent(new Event('input', { bubbles: true })); rad.dispatchEvent(new Event('change', { bubbles: true }));

@@ -4,7 +4,7 @@
   var IDX = window.DATA_INDEX, PUBCATS = IDX.public_cats;
   var mq = window.matchMedia('(max-width: 767.98px)');
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var POINT_MIN_ZOOM = 15, CTY_CLICK_ZOOM = 11;
+  var POINT_MIN_ZOOM = 15;
 
   // ---------- 小工具 ----------
   function $(id) { return document.getElementById(id); }
@@ -186,7 +186,7 @@
   var pointsLayer = new PointsLayer().addTo(map);
   function applyPoints() {
     if (state.points) { if (!map.hasLayer(pointsLayer)) pointsLayer.addTo(map); } else if (map.hasLayer(pointsLayer)) map.removeLayer(pointsLayer);
-    $('pointNote').textContent = state.points ? (map.getZoom() >= POINT_MIN_ZOOM ? '點選地圖上的設施符號可查看名稱、地址與可容納人數。' : '放大到第 ' + POINT_MIN_ZOOM + ' 級以上才會顯示設施點位。') : '';
+    $('pointNote').textContent = state.points ? (map.getZoom() >= POINT_MIN_ZOOM ? '點選設施符號：還沒有查詢位置時，以該設施為查詢位置；已有查詢位置時，規劃到該設施的路線。' : '放大到第 ' + POINT_MIN_ZOOM + ' 級以上才會顯示設施點位。') : '';
     renderLegend();
   }
   map.on('zoomend', applyPoints);
@@ -612,7 +612,7 @@
   // 點選設施（地圖或鍵盤）：已指定位置時規劃路線；未指定位置時顯示資訊卡
   function handleFacility(k, i) {
     var key = keyOf(k, i);
-    if (!pin || !current) { showFacilityCard(k, i); return; }
+    if (!pin || !current) { setPin(L.latLng(k.lat[i] / 1e5, k.lon[i] / 1e5), { fly: true }); return; }   // 還沒有查詢位置：以這處設施為查詢位置，直接產生結果
     map.closePopup();
     if (route.items[key]) {
       route.ext = null; route.extToken++;
@@ -622,7 +622,6 @@
     }
     selectExternal(k, i);
   }
-  var pendingDest = null;
   // 鍵盤可聚焦的設施點（只含目前半徑內最近的 40 處；Tab 走訪、Enter 選取）
   var proxyBox = el('div', 'fac-proxies'); proxyBox.setAttribute('role', 'group'); proxyBox.setAttribute('aria-label', '目前半徑內的設施（按 Enter 規劃路線）'); map.getContainer().appendChild(proxyBox);
   var proxyRaf = 0;
@@ -642,15 +641,6 @@
     });
   }
   map.on('moveend zoomend', updateProxies);
-  function showFacilityCard(k, i) {
-    var ll = L.latLng(k.lat[i] / 1e5, k.lon[i] / 1e5), d = el('div', 'fac-card'); d.appendChild(el('div', 'p-name', k.name[i] || '（未提供名稱）')); var dl = el('dl');
-    var rows = [['地址', k.addr[i] || '未提供']]; if (META[k.code].show_cat) rows.push(['類別', catText(k, i) || '未分類']);
-    rows.push(['規模', SIZE_TXT[GT.sizeClass(k.cap[i])]], ['地下樓層', k.fl[i] || '未提供'], ['可容納人數', fmt(k.cap[i]) + NB + '人']);
-    rows.forEach(function (p) { dl.appendChild(el('dt', null, p[0])); dl.appendChild(el('dd', null, p[1])); }); d.appendChild(dl);
-    var b = el('button', 'btn btn-primary', '從我的位置規劃路線'); b.type = 'button'; b.addEventListener('click', function () { pendingDest = [k, i]; map.closePopup(); locate(); }); d.appendChild(b);
-    d.appendChild(el('p', 'note', '或先在地圖上點選出發位置'));
-    highlight(k, i); L.popup({ offset: [0, -8], autoPanPadding: [16, 16], closeOnClick: true, className: 'fac-pop' }).setLatLng(ll).setContent(d).openOn(map);
-  }
   function fitRoute() {
     var h = getH(route.sel); if (!pin || !h) return;
     var k = h.k, i = h.i, pts = [pin, L.latLng(k.lat[i] / 1e5, k.lon[i] / 1e5)], pth = h.ext ? (route.ext.found ? route.ext.path : null) : route.cache[route.sel];
@@ -922,14 +912,14 @@
   map.on('click', function (e) {
     var z = map.getZoom();
     if (state.points && z >= POINT_MIN_ZOOM) { var best = facNear(e.latlng, z); if (best) { handleFacility(best[0], best[1]); return; } }
-    var cty = countyAt(e.latlng.lng, e.latlng.lat);
-    if (z < CTY_CLICK_ZOOM && cty && META[cty.code]) { flyCounty(cty.code); return; }
-    setPin(e.latlng, { fly: z < 13 });
+    setPin(e.latlng, { fly: z < 13 });   // 任何縮放層級都直接設定查詢位置並產生結果
   });
-  function flyCounty(code) {
-    var b = META[code].bbox; loadCounty(code).catch(function () {});
-    moveTo(L.latLngBounds([[b[1], b[0]], [b[3], b[2]]]), 14, false);
-  }
+  // 還沒有查詢位置時，放大到看得到設施點位的層級就先載入畫面中心所在縣市的資料，讓設施符號出現、可以直接點選
+  map.on('moveend', function () {
+    if (!state.points || map.getZoom() < POINT_MIN_ZOOM) return;
+    var c = map.getCenter(), cty = countyAt(c.lng, c.lat);
+    if (cty && META[cty.code] && !packs[cty.code]) loadCounty(cty.code).catch(function () {});
+  });
   map.getContainer().addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target === map.getContainer()) setPin(map.getCenter(), { keep: true }); });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
@@ -953,7 +943,7 @@
     if (!navigator.geolocation) { fail('這個瀏覽器不支援定位。請改在地圖上點一下。'); return; }
     out.textContent = '定位中…';
     navigator.geolocation.getCurrentPosition(function (p) {
-      out.textContent = ''; setPin(L.latLng(p.coords.latitude, p.coords.longitude), { fly: true }).then(function () { if (pendingDest) { var pd = pendingDest; pendingDest = null; handleFacility(pd[0], pd[1]); } });
+      out.textContent = ''; setPin(L.latLng(p.coords.latitude, p.coords.longitude), { fly: true });
     }, function (err) {
       if (err.code === 1) fail('沒有取得定位權限。請在瀏覽器的網站設定中允許定位，或改在地圖上點一下。');
       else if (err.code === 3) fail('定位逾時。請確認裝置的定位功能已開啟，或改在地圖上點一下。');
@@ -1135,5 +1125,5 @@
   window.__app = { placeDestTip: placeDestTip, destTip: function () { var d = route.dest; return d && d.getTooltip() ? { el: d.getTooltip().getElement(), pt: map.latLngToContainerPoint(d.getLatLng()) } : null; }, handleFacility: handleFacility, pinNow: function () { return pin; }, routeSel: function () { var h = route.sel && getH(route.sel); return h ? { key: route.sel, d: h.d, s: h.s, ext: !!h.ext, found: route.ext ? route.ext.found : null, pending: route.ext ? route.ext.pending : null } : null; }, csvText: csvText, route: { state: function () { return { sel: route.sel, mode: route.mode, hasRoute: !!route.group, nLines: route.group ? route.group.getLayers().filter(function (l) { return l instanceof L.Polyline; }).length : 0, nDotted: route.group ? route.group.getLayers().filter(function (l) { return l instanceof L.Polyline && l.options.dashArray && /^0\.1/.test(l.options.dashArray); }).length : 0 }; }, items: function () { return route.items; } }, vill: function () { return vill.fc; }, ptStats: ptStats, ptOn: function () { return PT.on; }, calcInfo: function () { return lastRes ? calcInfo(lastRes, 'all', route.mode) : null; }, bld: { state: bld, project: bldProject, order: bldOrder, load: loadBuildings, canvas: function () { return bld.layer._c; }, redraw: function () { bld.layer.draw(); } }, centerPin: centerPin, visibleRect: visibleRect, syncModeUI: function () { if (current) doRender(); }, net: net, map: map, setPin: setPin, state: state, packs: packs, query: function (lon, lat, r, scope) { return GT.query(Object.keys(packs).map(function (c) { return packs[c]; }), lon, lat, r, scope, 20); }, errors: errors, stats: statsT, clear: clearPin, render: function () { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } doRender(); } };
   window.__ready = true; moveTo(TW_BOUNDS, 9, true); renderLegend(); applyPoints(); $('peek').textContent = '點一下地圖，或按「使用目前位置」。';
   fromHash();
-  if (/(^|[#&])test/.test(location.hash)) { var s = document.createElement('script'); s.src = 'js/test_hook.js'; document.head.appendChild(s); }
+  if (/(^|[#&])test/.test(location.hash)) { var s = document.createElement('script'); s.src = 'js/test_hook.js?t=' + Date.now(); document.head.appendChild(s); }
 })();

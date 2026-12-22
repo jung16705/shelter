@@ -319,9 +319,6 @@ h1, h2, h3, .btn, .tag, .more summary, .sub, .slider-row, .seg label { white-spa
 .ext-row .tag-s { margin: var(--sp-4) 0 0; }
 .ext-row > button { box-shadow: inset 4px 0 0 var(--outline); }
 .msg-na { color: var(--error); }
-.fac-card { min-width: 220px; }
-.fac-card .btn { width: 100%; margin-top: var(--sp-8); min-height: 36px; font-size: var(--fs-13); }
-.fac-card .note { margin-top: var(--sp-8); }
 
 .fac-proxies { position: absolute; inset: 0; z-index: 650; pointer-events: none; }
 .fac-proxy { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; border: 0; border-radius: 50%; background: transparent; pointer-events: none; }
