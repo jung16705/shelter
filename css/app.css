@@ -112,9 +112,12 @@ h2 { font-size: var(--fs-16); font-weight: var(--fw-semibold); line-height: var(
 .search input { flex: 1 1 auto; min-width: 0; height: var(--btn-h); padding: 0 var(--sp-12); border: 1px solid var(--outline); border-radius: var(--r-control); background: #fff; color: var(--on-surface); font-family: inherit; font-size: var(--fs-14); }
 .search input::placeholder { color: var(--on-surface-variant); opacity: 0.8; }
 .search .btn { flex: none; }
-.panel:not(.is-empty):not(.srch-open) .search { display: none; }
+/* 已有查詢結果時改成精簡的一列（說明收起、標籤只留給螢幕閱讀器），讓摘要與計算結果仍在一屏內 */
 .panel:not(.is-empty) #searchHelp { display: none; }
-.panel.srch-open #btnSearchOpen { display: none; }
+.panel:not(.is-empty) .search { padding-top: var(--sp-8); }
+.panel:not(.is-empty) .search .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.panel:not(.is-empty) .search-row { margin-top: 0; }
+@media (min-width: 768px) { .panel:not(.is-empty) .search input, .panel:not(.is-empty) .search .btn { height: 32px; min-height: 32px; } .panel:not(.is-empty) .search + .state, .panel:not(.is-empty) .search ~ .state { padding-top: var(--sp-8); } }
 .cands { list-style: none; margin: var(--sp-8) 0 0; padding: 0; border: 1px solid var(--outline-variant); border-radius: var(--r-control); background: #fff; }
 .cands[hidden] { display: none; }
 .cands li + li { border-top: 1px solid var(--outline-variant); }

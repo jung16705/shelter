@@ -330,9 +330,9 @@
     if (marker) return;
     marker = L.marker(pin, { icon: pinIcon, draggable: true, keyboard: true, title: '查詢位置。可拖曳，或用方向鍵微調 10 公尺，Esc 清除。', alt: '查詢位置圖釘', zIndexOffset: 1000 }).addTo(map);
     circle = L.circle(pin, { radius: state.radius, color: '#1C1B19', weight: 2, opacity: 1, fillColor: '#F2B705', fillOpacity: 0.08, interactive: false, renderer: svgM }).addTo(map);
-    marker.on('drag', function () { pin = marker.getLatLng(); circle.setLatLng(pin); scheduleRender(); });
+    marker.on('drag', function () { pin = marker.getLatLng(); circle.setLatLng(pin); setQ(pin); scheduleRender(); });
     marker.on('dragstart', function () { pinDragging = true; sMsg(''); clearCands(); });
-    marker.on('dragend', function () { pinDragging = false; pin = marker.getLatLng(); route.sel = null; route.ext = null; route.extToken++; refresh(true); centerPin(false); afterPlace(); });
+    marker.on('dragend', function () { pinDragging = false; pin = marker.getLatLng(); route.sel = null; route.ext = null; route.extToken++; setQ(pin); refresh(true); centerPin(false); afterPlace(); });
     var elx = marker.getElement(); elx.setAttribute('role', 'button');
     L.DomEvent.on(elx, 'keydown', function (e) {
       var d = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
@@ -344,13 +344,13 @@
     pin = null; current = null; PT.on = false; pointsLayer._redraw(); net.token++; clearSegs(); net.last = null; route.sel = null; route.ext = null; route.extToken++; route.items = {}; clearRouteLayers(); $('routeBox').hidden = true; bld.token++; bld.data = []; bld.amber = {}; bld.tolN = 0; if (bld.layer) bld.layer.schedule();
     [marker, circle, hiMark].forEach(function (l) { if (l) map.removeLayer(l); }); marker = circle = hiMark = null; map.closePopup();
     $('stResult').hidden = true; $('stNoData').hidden = true; $('stEmpty').hidden = false; panel.classList.add('is-empty'); $('peek').textContent = '點一下地圖，或按「使用目前位置」。';
-    $('btnCopy').disabled = true; $('copyMsg').textContent = '選取位置後才能複製。'; $('locMsg').textContent = ''; $('locMsg2').textContent = ''; clearCands(); sMsg('');
+    $('btnCopy').disabled = true; $('copyMsg').textContent = '選取位置後才能複製。'; $('locMsg').textContent = ''; $('locMsg2').textContent = ''; clearCands(); sMsg(''); if (srch.auto) { $('q').value = ''; srch.auto = false; }
   }
 
   // 設定位置：opts.fly（移動地圖）、opts.instant、opts.keep（不移動）
   var seq = 0;
   function setPin(ll, opts) {
-    opts = opts || {}; if (!srch.own) { sMsg(''); clearCands(); } srch.own = false; pin = ll; if (!opts.keep) { route.sel = null; route.ext = null; route.extToken++; listAll = false; } ensureMarker(); marker.setLatLng(ll); circle.setLatLng(ll); circle.setRadius(state.radius);
+    opts = opts || {}; if (!srch.own) { sMsg(''); clearCands(); setQ(ll); } srch.own = false; pin = ll; if (!opts.keep) { route.sel = null; route.ext = null; route.extToken++; listAll = false; } ensureMarker(); marker.setLatLng(ll); circle.setLatLng(ll); circle.setRadius(state.radius);
     var mine = ++seq, cty = countyAt(ll.lng, ll.lat);
     $('btnCopy').disabled = false; $('copyMsg').textContent = '';
     if (!cty || !META[cty.code]) { renderNoData(cty); if (!opts.keep) centerPin(opts.instant); return Promise.resolve(); }
@@ -955,12 +955,12 @@
 
   // ---------- 輸入座標或地址 ----------
   // 座標在本機解析；地址先用已載入縣市的設施門牌比對（本機），比不到才送 OpenStreetMap Nominatim 查詢。
-  // 已有查詢結果時輸入框預設收起（維持摘要與計算結果一屏可見），用過輸入查詢或按「輸入座標或地址」後才常駐
-  var srch = { token: 0, idx: {}, own: false };
-  function openSearch(focus) { panel.classList.add('srch-open'); if (focus) { $('scroll').scrollTop = 0; $('q').focus(); } }
+  // 以點選、拖曳、定位設定位置時，輸入框自動填入該位置的經緯度（auto 為 true；使用者自己打字後為 false）
+  var srch = { token: 0, idx: {}, own: false, auto: false };
+  function setQ(ll) { $('q').value = ll.lat.toFixed(5) + ', ' + ll.lng.toFixed(5); srch.auto = true; }
   function sMsg(t, err) { var m = $('searchMsg'); m.textContent = t || ''; m.className = 'msg' + (err ? ' err' : ''); }
   function clearCands() { var ul = $('cands'); ul.textContent = ''; ul.hidden = true; }
-  function goTo(lat, lon, msg) { clearCands(); sMsg(msg); srch.own = true; return setPin(L.latLng(lat, lon), { fly: true }); }
+  function goTo(lat, lon, msg) { clearCands(); sMsg(msg); srch.own = true; srch.auto = false; return setPin(L.latLng(lat, lon), { fly: true }); }
   function showCands(items, msg) {
     var ul = $('cands'); ul.textContent = '';
     items.forEach(function (it) {
@@ -1037,7 +1037,7 @@
     return step();
   }
   function runSearch() {
-    var raw = $('q').value.trim(), mine = ++srch.token; clearCands(); openSearch(false);
+    var raw = $('q').value.trim(), mine = ++srch.token; clearCands();
     if (!raw) { sMsg('請輸入座標或地址。', true); $('q').focus(); return; }
     var c = GT.parseCoord(raw);
     if (c) { if (c.outside) sMsg('這組座標不在臺灣範圍內，請確認緯度與經度。', true); else goTo(c.lat, c.lon, coordMsg(c)); return; }
@@ -1063,7 +1063,7 @@
     }).then(function () { if (mine === srch.token) $('btnSearch').disabled = false; });
   }
   $('searchForm').addEventListener('submit', function (e) { e.preventDefault(); runSearch(); });
-  $('btnSearchOpen').addEventListener('click', function () { openSearch(true); });
+  $('q').addEventListener('input', function () { srch.auto = false; });
   $('q').addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); srch.token++; $('btnSearch').disabled = false; clearCands(); sMsg(''); } });
 
   // ---------- 更多 ----------
