@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>步行範圍內的防空避難容量</title>
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="css/app.css?v=20261222c">
+</head>
+<body>
+<div id="map" role="application" aria-label="防空避難設施地圖。在地圖上點一下放置圖釘，或按 Enter 在地圖中心放置圖釘。"></div>
+
+<aside class="panel is-empty" id="panel" data-sheet="mid" aria-label="查詢結果">
+  <div class="sheet-head" id="sheetHead">
+    <button type="button" class="grab" id="grab" aria-label="調整面板高度"><span class="grab-bar"></span></button>
+    <p class="peek" id="peek" aria-live="polite"></p>
+  </div>
+  <div class="panel-scroll" id="scroll">
+    <header class="panel-head">
+      <h1>步行範圍內的防空避難容量</h1>
+      <p class="sub" id="sub">各縣市公告點位清單</p>
+    </header>
+
+    <p class="msg" id="loadMsg" role="status" aria-live="polite" hidden></p>
+
+    <form class="search" id="searchForm" role="search" autocomplete="off" novalidate>
+      <label class="label" for="q">輸入座標或地址</label>
+      <div class="search-row">
+        <input type="text" id="q" name="q" placeholder="25.0330, 121.5654" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="searchHelp searchMsg">
+        <button type="submit" class="btn" id="btnSearch">查詢</button>
+      </div>
+      <p class="msg" id="searchMsg" role="status" aria-live="polite"></p>
+      <ul class="cands" id="cands" aria-label="可能的位置" hidden></ul>
+      <p class="note" id="searchHelp">可輸入經緯度、TWD97 座標、地址或地標。座標與門牌在本機計算，比對不到的地址才送到 OpenStreetMap 查詢。</p>
+    </form>
+
+    <section class="state" id="stEmpty" aria-label="開始查詢">
+      <p class="lead">也可以點一下地圖，或按「使用目前位置」。</p>
+      <button type="button" class="btn btn-primary" id="btnLocate">使用目前位置</button>
+      <p class="msg" id="locMsg" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="state" id="stNoData" aria-label="查詢結果" hidden>
+      <p class="status na"><span class="tag">此處尚無資料</span></p>
+      <p class="sentence" id="noDataText"></p>
+    </section>
+
+    <section class="state" id="stResult" aria-label="查詢結果" hidden>
+      <p class="status" id="status" aria-live="polite"><span class="tag" id="statusTag"></span></p>
+      <p class="sentence" id="sentence"></p>
+      <fieldset class="seg-field mode" id="modeBox">
+        <legend class="label">距離計算</legend>
+        <div class="seg seg-2" id="segMode" role="radiogroup"></div>
+      </fieldset>
+      <div class="slider">
+        <div class="slider-row"><label for="radius" class="label">步行半徑</label><output id="radiusOut" for="radius">200 公尺</output></div>
+        <input type="range" id="radius" min="100" max="400" step="50" value="200" aria-valuetext="200 公尺">
+        <div class="ticks" aria-hidden="true"><span>100</span><span>200</span><span>300</span><span>400</span></div>
+        <p class="note" id="distNote">以直線距離計。</p>
+        <p class="note" id="netNote" role="status" aria-live="polite"></p>
+      </div>
+      <div class="block" id="calcBox">
+        <div class="block-head"><h2>計算結果</h2><span class="cfg" id="calcCfg"></span></div>
+        <dl class="calc" id="calc">
+          <dt>範圍內設施</dt><dd id="rN"></dd>
+          <dt>可容納人數</dt><dd class="key" id="rCap"></dd>
+          <dt>範圍內人口</dt><dd id="rPop"></dd>
+          <dt>容量與人口之比</dt><dd class="key" id="rRatio"></dd>
+          <dt>容量缺額</dt><dd id="rGap"></dd>
+          <dt>設施規模</dt><dd id="rSize"></dd>
+          <dt>最近設施</dt><dd id="rNear"></dd>
+        </dl>
+      </div>
+      <div class="block" id="routeBox" hidden>
+        <h2>所選路線</h2>
+        <dl class="calc" id="rbox">
+          <dt>目的地</dt><dd id="rbName"></dd>
+          <dt>步行時間</dt><dd id="rbTime"></dd>
+          <dt>路線長度</dt><dd id="rbLen"></dd>
+          <dt>直線距離</dt><dd id="rbLine"></dd>
+          <dt>繞行係數</dt><dd id="rbFactor"></dd>
+        </dl>
+        <p class="note msg-na" id="rbMsg" hidden></p>
+      </div>
+      <div class="block" id="villBox" hidden>
+        <h2>所在村里的分析結果</h2>
+        <p class="note">取自書面報告的臺北市分析（直線 200 公尺）。</p>
+        <dl class="calc" id="vill">
+          <dt>所在村里</dt><dd id="vName"></dd>
+          <dt>村里容量與人口之比</dt><dd id="vRatio"></dd>
+          <dt>村里人口</dt><dd id="vPop"></dd>
+          <dt>村里內設施</dt><dd id="vFac"></dd>
+          <dt>步行 200 公尺缺口人口</dt><dd id="vGap"></dd>
+        </dl>
+      </div>
+      <div class="block">
+        <div class="block-head"><h2>設施清單</h2><button type="button" class="btn-link" id="btnCsv">下載清單（CSV）</button></div>
+        <p class="list-head" id="listHead"></p>
+        <ul class="flist" id="flist" aria-label="範圍內設施清單"></ul>
+        <button type="button" class="btn-link all" id="btnAll" hidden></button>
+        <dl class="source" id="source" aria-label="資料來源"></dl>
+      </div>
+      <div class="row">
+        <button type="button" class="btn btn-sm" id="btnSearchOpen">輸入座標或地址</button>
+        <button type="button" class="btn btn-sm" id="btnLocate2">使用目前位置</button>
+        <button type="button" class="btn btn-sm" id="btnClear">清除選取（Esc）</button>
+      </div>
+      <p class="msg" id="locMsg2" role="status" aria-live="polite"></p>
+    </section>
+
+    <details class="more" id="more">
+      <summary>更多</summary>
+      <div class="more-body">
+        <fieldset class="seg-field" id="fsScope" hidden>
+          <legend class="label">設施範圍</legend>
+          <div class="seg seg-2" id="segScope" role="radiogroup"></div>
+          <p class="note">「僅公有」只計類別為<span class="nw">公有建築物</span>與<span class="nw">供公眾使用建築物</span>的設施。</p>
+        </fieldset>
+
+        <div id="gapBox" hidden>
+          <label class="check"><input type="checkbox" id="chkGap"><span>顯示臺北市缺口圖層（最小統計區）</span></label>
+          <div id="gapOpts" hidden>
+            <fieldset class="seg-field">
+              <legend class="label">步行半徑（公尺）</legend>
+              <div class="seg" id="segGapR" role="radiogroup"></div>
+            </fieldset>
+            <fieldset class="seg-field">
+              <legend class="label">設施範圍</legend>
+              <div class="seg seg-2" id="segGapScope" role="radiogroup"></div>
+            </fieldset>
+            <p class="note">「僅公有」只有 200&nbsp;公尺的計算結果，選用時半徑固定為 200 公尺。圖層顏色為各最小統計區步行範圍內容量與人口之比（倍），沿用期末報告的分級。</p>
+          </div>
+        </div>
+
+        <div id="bldBox" hidden>
+          <label class="check"><input type="checkbox" id="chkBld"><span>顯示立體建物</span></label>
+          <p class="note">縮放層級 16 以上且已指定位置時，在圖釘周圍顯示。建物輪廓與高度取自 OpenStreetMap，部分高度為依建物類別給定的預設值，僅供呈現，不參與計算。<span id="bldInfo"></span></p>
+        </div>
+        <label class="check"><input type="checkbox" id="chkSegs" checked><span>顯示可步行到達的路段</span></label>
+        <label class="check"><input type="checkbox" id="chkPoints" checked><span>顯示設施點位</span></label>
+        <p class="note" id="pointNote"></p>
+
+        <div id="rankBox" hidden>
+          <h2>臺北市缺口人口前 20 名村里</h2>
+          <p class="note">缺口人口是該村里內，200 公尺範圍容量與人口之比不到 1 倍的最小統計區之人口合計。點選一列可移到該村里。</p>
+          <table class="tbl" id="rank">
+            <thead><tr><th scope="col">區</th><th scope="col">里</th><th scope="col" class="num">缺口人口</th><th scope="col" class="num">容量人口比</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <h2>資料與限制</h2>
+        <ul class="limits">
+          <li id="limDist">距離為直線距離，未考慮道路、河流與地形造成的繞行。</li>
+          <li>可容納人數為登記值，不代表災時實際可用。</li>
+          <li>設施類別為建築物的使用類別，不等於產權。</li>
+        </ul>
+        <p class="note">各縣市資料的年度與容量計算方式不盡相同，不宜跨縣市比較容量。</p>
+        <p class="note">琥珀色圓點為所選步行範圍內可到達的設施；建物屋頂的琥珀色僅在該設施位於 OpenStreetMap 建物輪廓內或緊鄰時顯示。</p>
+        <p class="note">步行時間以每秒 1.2 公尺估算，未計入等候號誌、上下樓層與尋找入口的時間。</p>
+        <p class="note">本網頁為課程期末報告成果，僅供參考，實際避難請依政府公告與現場防空避難標示。</p>
+        <ul class="src note" id="srcList"></ul>
+        <p class="note">計算方式：以圖釘位置為圓心，統計直線距離不超過半徑的設施；範圍內人口為最小統計區中心點人口加總；容量與人口之比為可容納人數除以範圍內人口。底圖：內政部國土測繪中心。</p>
+
+        <h2>分享位置</h2>
+        <div class="row"><button type="button" class="btn btn-sm" id="btnCopy" disabled>複製此位置的連結</button></div>
+        <p class="note" id="copyMsg" role="status" aria-live="polite">選取位置後才能複製。</p>
+      </div>
+    </details>
+  </div>
+</aside>
+
+<details class="legend" id="legend" hidden>
+  <summary id="legendTitle">圖例</summary>
+  <ul id="legendList"></ul>
+</details>
+
+<script src="lib/leaflet.js"></script>
+<script src="data/index.js"></script>
+<script src="data/counties.js"></script>
+<script src="js/geo.js?v=20261222c"></script>
+<script src="lib/snet.js"></script>
+<script src="lib/sbld.js"></script>
+<script src="js/app.js?v=20261222c"></script>
+</body>
+</html>

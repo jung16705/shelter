@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><title>SNet 自我檢查</title>
+<style>body{font:14px/1.5 system-ui,sans-serif;margin:16px}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:2px 8px;text-align:right}td:first-child{text-align:left}</style>
+<h3>SNet 自我檢查（臺北市 20 點，R=200／400）</h3><p id="st">執行中…</p><table id="t"><tr><th>點<th>R<th>可達路段(m)<th>節點<th>接上(m)<th>耗時(ms)<th>圖磚</tr></table>
+<script src="../lib/snet.js"></script>
+<script>
+var PTS=[["社子島富洲里1", 121.472967, 25.108132], ["社子島富洲里2", 121.463948, 25.100105], ["社子島富洲里3", 121.485326, 25.110169], ["大安1(大安森林公園)", 121.535866, 25.029981], ["大安2(復興南路)", 121.543712, 25.026544], ["大安3(忠孝東路)", 121.551891, 25.04134], ["河邊1(淡水河華中)", 121.503675, 25.041043], ["河邊2(基隆河大直)", 121.539999, 25.083144], ["河邊3(新店溪公館)", 121.53283, 25.01027], ["隨機1", 121.515396, 25.027294], ["隨機2", 121.523357, 25.065053], ["隨機3", 121.569086, 25.043638], ["隨機4", 121.581872, 25.079605], ["隨機5", 121.495178, 25.03778], ["隨機6", 121.495051, 25.035248], ["隨機7", 121.504991, 25.143255], ["隨機8", 121.531668, 25.054481], ["隨機9", 121.559179, 25.057749], ["隨機10", 121.546345, 24.993612], ["隨機11", 121.496548, 25.020989]];
+(async function(){
+  var ok=0,bad=0,tm=[];
+  for(var i=0;i<PTS.length;i++)for(var R of [200,400]){
+    await SNet.query(PTS[i][1],PTS[i][2],R);
+    var t0=performance.now(),r=await SNet.query(PTS[i][1],PTS[i][2],R),ms=performance.now()-t0;tm.push(ms);
+    r.ok?ok++:bad++;
+    document.getElementById('t').insertAdjacentHTML('beforeend','<tr><td>'+PTS[i][0]+'<td>'+R+'<td>'+Math.round(r.lengthM)+'<td>'+r.nodes+'<td>'+(r.snap&&r.snap.distM!=null?r.snap.distM.toFixed(1):'-')+'<td>'+ms.toFixed(1)+'<td>'+r.tiles.length+'</tr>');
+  }
+  tm.sort(function(a,b){return a-b});
+  document.getElementById('st').textContent='完成：成功 '+ok+'，失敗 '+bad+'；耗時中位數 '+tm[tm.length>>1].toFixed(1)+' ms，最大 '+tm[tm.length-1].toFixed(1)+' ms（圖磚已快取）';
+})();
+</script></html>

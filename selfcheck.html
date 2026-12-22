@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>正確性檢查</title>
+<style>body{font:14px/1.5 "PingFang TC","Noto Sans TC",sans-serif;margin:16px;color:#1C1B19;background:#FAF8F3;font-variant-numeric:tabular-nums}table{border-collapse:collapse}td,th{border:1px solid #D9D4C8;padding:4px 8px;text-align:right}th{text-align:left}.ok{color:#2E6B4F}.ng{color:#B3261E}</style></head>
+<body><h1 style="font-size:20px">前端計算與 gpkg 對照（臺北市，半徑 200 公尺）</h1><pre id="out"></pre><table id="t"></table>
+<script src="data/index.js"></script><script src="data/selfcheck_ref.js"></script><script src="js/geo.js"></script>
+<script>
+var packs = {}; function __register(c, d) { packs[c] = new GeoTools.Pack(c, d, DATA_INDEX.public_cats); }
+</script>
+<script src="data/c_63000.js"></script>
+<script>
+(function () {
+  var k = packs['63000'], P = [k], out = [], rows = [];
+  var cap = 0; for (var i = 0; i < k.n; i++) cap += k.cap[i];
+  out.push('全市設施數 ' + k.n + '（應為 22456）' + (k.n === 22456 ? ' 相符' : ' 不符'));
+  out.push('全市容量合計 ' + cap + '（應為 9514447）' + (cap === 9514447 ? ' 相符' : ' 不符'));
+  var allok = true, tmax = 0;
+  SELFCHECK_REF.forEach(function (s) {
+    var t0 = performance.now(), a = GeoTools.query(P, s.lon, s.lat, 200, 'all', 0), b = GeoTools.query(P, s.lon, s.lat, 200, 'pub', 0); tmax = Math.max(tmax, performance.now() - t0);
+    var ok = a.n === s.n200 && a.cap === s.cap200 && a.pop === s.dem200 && b.n === s.npub200 && b.cap === s.cappub200; allok = allok && ok;
+    rows.push('<tr><th>' + s.code + '</th><td>' + a.n + '</td><td>' + s.n200 + '</td><td>' + a.cap + '</td><td>' + s.cap200 + '</td><td>' + a.pop + '</td><td>' + s.dem200 + '</td><td>' + b.n + '/' + b.cap + '</td><td>' + s.npub200 + '/' + s.cappub200 + '</td><td class="' + (ok ? 'ok' : 'ng') + '">' + (ok ? '相符' : '差 ' + (a.n - s.n200) + ' 處、' + (a.cap - s.cap200) + ' 人、人口 ' + (a.pop - s.dem200)) + '</td></tr>');
+  });
+  out.push('單次查詢（全部與公有各一次）最長 ' + tmax.toFixed(1) + ' 毫秒');
+  document.getElementById('out').textContent = out.join('\n') + '\n全部樣本相符：' + allok;
+  document.getElementById('t').innerHTML = '<tr><th>統計區</th><td>前端設施數</td><td>gpkg n_r200</td><td>前端容量</td><td>gpkg cap_r200</td><td>前端人口</td><td>gpkg dem_r200</td><td>前端公有 處/人</td><td>gpkg 公有 處/人</td><td>結果</td></tr>' + rows.join('');
+  document.title = (allok && k.n === 22456 && cap === 9514447 ? 'PASS' : 'FAIL');
+})();
+</script></body></html>
